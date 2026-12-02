@@ -1,8 +1,8 @@
 {
  "hf_dataset": "yabooung/jp-law-citation-graph",
- "snapshot": "2026-11-03",
- "as_of": "20261104",
+ "snapshot": "2026-12-01",
+ "as_of": "20261202",
  "jlawcite": "2.5.0",
- "git_rev": "41d012d",
- "sha256": "07d9fdebb5541c633c22506eb65288e1ef5447c628beefec3390e3bbf180380a"
+ "git_rev": "6ed63fb",
+ "sha256": "49ec8a8be093f6db76a81c0d1f3ec8fceef3464a82230b4649d4a906a88a3f92"
 }
