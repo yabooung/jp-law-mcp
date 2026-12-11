@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.yabooung/jp-law-mcp",
+  "title": "Japanese Law & Diet Records (e-Gov)",
+  "description": "Japanese law & Diet records: articles as of a date, amendment diffs, citation existence checks",
+  "repository": {
+    "url": "https://github.com/yabooung/jp-law-mcp",
+    "source": "github"
+  },
+  "version": "0.4.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "jp-law-mcp",
+      "version": "0.4.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://jp-law-mcp.vercel.app/mcp"
+    }
+  ]
+}
