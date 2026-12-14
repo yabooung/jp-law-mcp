@@ -14,7 +14,6 @@
  * 利用者は「送り元 IP + 接続 URL の ?u=（任意の文字列）」で分ける。claude.ai のように運営側のサーバーから呼ぶ
  * クライアントでは利用者全員の IP が同じになるので、?u= を付ければその中で 1 人ずつ数える。
  * 要求ごとに 1 行の記録（JSON）をログに出す。IP は前半（IPv4 /24・IPv6 /48）だけ。
- * 保存先が設定されていれば、1 日ごとの利用数も数える（src/usage.ts。IP は保存しない）。
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer as createHttpServer } from "node:http";
@@ -24,7 +23,6 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { createServer } from "./server.js";
 import { EgovClient } from "./sources/egov.js";
 import { KokkaiClient } from "./sources/kokkai.js";
-import { recordUsage } from "./usage.js";
 
 // Vercel では e-Gov への問い合わせを中継（src/egov-proxy.ts, CDN が応答を保存）に通す。合言葉がなければ直接
 const proxyUrl = process.env.JP_LAW_MCP_EGOV_PROXY
@@ -53,16 +51,6 @@ function clientIp(req: IncomingMessage): string {
   const real = Array.isArray(h["x-real-ip"]) ? h["x-real-ip"][0] : h["x-real-ip"];
   const fwd = (Array.isArray(h["x-forwarded-for"]) ? h["x-forwarded-for"][0] : h["x-forwarded-for"])?.split(",")[0]?.trim();
   return real || fwd || req.socket?.remoteAddress || "unknown";
-}
-
-/** 本文の中のツール名（tools/call）と、接続の開始（initialize）があればそのクライアント名（なければ空文字） */
-export function requestParts(body: unknown): { tools: string[]; initClient?: string } {
-  const list = (Array.isArray(body) ? body : [body]) as Array<{ method?: string; params?: Record<string, unknown> } | null>;
-  const tools = list.filter((m) => m?.method === "tools/call").map((m) => String(m?.params?.name ?? ""));
-  const init = list.find((m) => m?.method === "initialize");
-  if (!init) return { tools };
-  const info = init.params?.clientInfo as { name?: unknown } | undefined;
-  return { tools, initClient: typeof info?.name === "string" ? info.name : "" };
 }
 
 /** 接続 URL の ?u=。英数字・_・- の 64 字まで、それ以外は無視 */
@@ -116,15 +104,13 @@ export async function handleMcp(req: IncomingMessage, res: ServerResponse): Prom
   const ip = clientIp(req);
   const user = userTag(req.url);
   const started = Date.now();
-  const ua = String(req.headers["user-agent"] ?? "");
   const log = (status: number, call?: string) => console.log(JSON.stringify({
-    t: "mcp", ip: ipPrefix(ip), u: user ? 1 : 0, ua: ua.slice(0, 80), call, status, ms: Date.now() - started,
+    t: "mcp", ip: ipPrefix(ip), u: user ? 1 : 0, ua: String(req.headers["user-agent"] ?? "").slice(0, 80), call, status, ms: Date.now() - started,
   }));
   if (inflight >= MAX_INFLIGHT) {
     res.setHeader("retry-after", "10");
     sendError(res, 503, "server busy, retry shortly");
     log(503);
-    recordUsage({ outcome: "busy", tools: [], ip, user, ua, now: started });
     return;
   }
   inflight++;
@@ -141,7 +127,6 @@ export async function handleMcp(req: IncomingMessage, res: ServerResponse): Prom
   const rpc = body as { method?: string; params?: { name?: string } } | undefined;
   const call = Array.isArray(body) ? `batch:${body.length}` : rpc?.method === "tools/call" ? `tool:${rpc.params?.name}` : rpc?.method;
   const calls = toolCalls(body);
-  const parts = requestParts(body);
   if (calls > MAX_BATCH_CALLS) {
     sendError(res, 400, `too many tool calls in one request (max ${MAX_BATCH_CALLS})`);
     log(400, call);
@@ -153,11 +138,9 @@ export async function handleMcp(req: IncomingMessage, res: ServerResponse): Prom
       res.setHeader("retry-after", "60");
       sendError(res, 429, `rate limit: ${RATE_PER_MIN} tool calls per minute per user（共有の接続元からは接続 URL に ?u=任意の文字列 を付けると利用者ごとに数えます）`);
       log(429, call);
-      recordUsage({ outcome: "limited", ...parts, ip, user, ua, now: started });
       return;
     }
   }
-  recordUsage({ outcome: "accepted", ...parts, ip, user, ua, now: started });
   res.on("finish", () => log(res.statusCode, call));
   const server = createServer(shared);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
