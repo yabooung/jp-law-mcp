@@ -14,12 +14,20 @@
     "api/egov.js": {
       "maxDuration": 60,
       "includeFiles": "build/**"
+    },
+    "api/usage.js": {
+      "maxDuration": 10,
+      "includeFiles": "build/**"
     }
   },
   "rewrites": [
     {
       "source": "/mcp",
       "destination": "/api/mcp"
+    },
+    {
+      "source": "/usage",
+      "destination": "/api/usage"
     }
   ]
 }
