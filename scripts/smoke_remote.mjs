@@ -23,10 +23,13 @@ const { values: a } = parseArgs({
 });
 const want = JSON.parse(readFileSync("data/SOURCE.json", "utf-8")).snapshot;
 const deadline = Date.now() + Number(a.wait) * 1000;
+// 自分たちの確認は利用数に入れない（src/usage.ts の SELF_TAG）
+const url = new URL(a.url);
+if (!url.searchParams.has("u")) url.searchParams.set("u", "jp-law-mcp-smoke");
 
 async function check() {
   const c = new Client({ name: "jp-law-mcp-smoke", version: "0" });
-  await c.connect(new StreamableHTTPClientTransport(new URL(a.url)));
+  await c.connect(new StreamableHTTPClientTransport(url));
   try {
     const tools = (await c.listTools()).tools.length;
     const r = await c.callTool({ name: "find_citing_provisions", arguments: { law: "行政手続法", article: "8" } });
@@ -48,7 +51,7 @@ for (;;) {
     console.log(`ok: ツール ${res.tools} 個、${want} 時点のグラフ`);
     if (a["no-egov"]) process.exit(0);
     const c = new Client({ name: "jp-law-mcp-smoke", version: "0" });
-    await c.connect(new StreamableHTTPClientTransport(new URL(a.url)));
+    await c.connect(new StreamableHTTPClientTransport(url));
     const r = await c.callTool({ name: "get_article", arguments: { law: "行政手続法", article: "8" } });
     await c.close();
     const text = r.content.map((x) => x.text).join("\n");

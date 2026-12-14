@@ -28,6 +28,8 @@ https://jp-law-mcp.vercel.app/mcp
 （英数字・`_`・`-`、64 字まで。例 `https://jp-law-mcp.vercel.app/mcp?u=tanaka-01`）を付けると、その文字列ごとに数えます
 （同じ送信元の合計は毎分 600 件まで）。認証ではないので、他人に知られても困らない文字列にしてください。
 
+試験公開の接続先は、運営の参考にするため 1 日ごとの件数だけを数えています: ツールの呼び出し数とツールごとの件数、接続の開始数とクライアントの種類（`clientInfo` の名前か User-Agent の先頭の語）、断った要求の数、重複を除いた利用者数の見積もり。利用者数は送信元 IP・`?u=`・クライアントの種類から鍵付きハッシュを作って HyperLogLog に入れ、数だけを見積もります。IP アドレス・ハッシュ・問い合わせの中身は保存しません（記録は 400 日で消えます。実装は `src/usage.ts`）。自分の PC で動かす版（npm・拡張）は何も送りません。
+
 ### 例
 
 > 行政手続法第8条（理由の提示）は 2018 年 4 月 1 日時点と現在で違いがあるか。この条を引用している法令と、関連する国会での発言も教えて
@@ -125,6 +127,7 @@ node eval/verify_eval.mjs --gold <jlawcite の eval/v2/nta_gold.jsonl> --split d
 python scripts/refresh_data.py --work work   # data/ を jlawcite の最新スナップショットに（3 ファイルを同じ検索DBから。pip install jlawcite が必要）
 python scripts/render_docs.py                # README・DATA_LICENSE の数値と日付を data/・eval/results/ から埋める
 python scripts/build_mcpb.py                 # Claude デスクトップの拡張（work/jp-law-mcp-<版>.mcpb）
+node scripts/usage_report.mjs --days 30      # 試験公開の接続先の利用数（Upstash の設定が要る。.env.local から読む）
 ```
 
 ## ライセンス

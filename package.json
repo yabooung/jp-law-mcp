@@ -11,6 +11,7 @@
     "build/",
     "!build/http.*",
     "!build/egov-proxy.*",
+    "!build/usage.*",
     "data/graph.json.gz",
     "data/law_names.json.gz",
     "data/structure.json.gz",
