@@ -1,6 +1,6 @@
 # Data License — CC BY 4.0
 
-`data/` のファイル（`graph.json.gz`・`law_names.json.gz`・`structure.json.gz`）と `eval/results/` の集計は
+`data/` のファイル（`graph.json.gz`・`law_names.json.gz`・`structure.json.gz`・`transition.json.gz`）と `eval/results/` の集計は
 **Creative Commons Attribution 4.0 International（CC BY 4.0）** で提供します。
 
 - Legal code: https://creativecommons.org/licenses/by/4.0/legalcode

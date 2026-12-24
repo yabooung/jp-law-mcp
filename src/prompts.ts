@@ -32,7 +32,7 @@ export function registerPrompts(server: McpServer): void {
     "article_at_date",
     {
       title: "処分・申請の当時の条文を確かめる",
-      description: "ある日に施行されていた条文（行為時法）と、その後の改正を確かめる",
+      description: "ある日に施行されていた条文と、その後の改正、別の版が適用されうる附則の経過措置を確かめる",
       argsSchema: {
         law: z.string().describe("法令名・略称・法令ID"),
         article: z.string().describe("条番号。例: 8、第八条、36条の2"),
@@ -44,6 +44,9 @@ export function registerPrompts(server: McpServer): void {
       `1. get_article で asof=${date} の条文を読む。`,
       `2. compare_article で ${date} と現行を比べ、変わった行があれば示す。`,
       "3. law_history で、その間の改正（施行日・改正法令）を示す。",
+      "4. get_article・compare_article が「経過措置」として挙げた附則を読み、この件に当てはまりそうなものを、改正法令番号と附則の条を付けて示す。",
+      "   施行されていた条文と適用される条文は違うことがある（「なお従前の例による」など）。申請日・処分日・行為日のどれが基準かが分からなければ、決めつけずに尋ねる。",
+      "   「見つかりませんでした」と出ても、経過措置がないとは書かない。",
       "条文の文言はツールの結果から引用し、記憶で補わないでください。",
     ].join("\n")),
   );

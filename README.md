@@ -45,7 +45,7 @@ AI が `compare_article`・`find_citing_provisions`・`search_diet_records` を�
 | プロンプト | 内容 |
 |---|---|
 | `check_document` | 通知文・答弁案・AI の回答などの法令引用を確かめ、直すべき箇所と直し方を一覧にする |
-| `article_at_date` | 処分・申請の日に施行されていた条文（行為時法）と、その後の改正を確かめる |
+| `article_at_date` | 処分・申請の日に施行されていた条文と、その後の改正、別の版が適用されうる附則の経過措置を確かめる |
 | `amendment_impact` | ある条を改正するとき、引用・準用している他の法令の条を洗い出す |
 
 接続した AI には、法令を挙げて答えるときは答えを返す前に `verify_citations` で確かめ、条文の中身は `get_article` で原文を読んでから書くよう、サーバーから伝えています。
@@ -55,16 +55,25 @@ AI が `compare_article`・`find_citing_provisions`・`search_diet_records` を�
 | ツール | 内容 | データ源 |
 |---|---|---|
 | `find_law` | 法令名・略称から法令ID・種別・現行/廃止を調べる。旧題名・施行予定の改正後の題名なら、いまの法令を示す | [e-Gov 法令API v2](https://laws.e-gov.go.jp/api/2/swagger-ui/) |
-| `get_article` | 条文を読む。`asof` でその日に施行されていた版（行為時法）。現行なら施行予定の改正を警告 | 同上 |
+| `get_article` | 条文を読む。`asof` でその日に施行されていた版と、その条に触れる[附則の経過措置](#附則の経過措置の知らせ)。現行なら施行予定の改正を警告 | 同上 + `data/transition.json.gz` |
 | `law_history` | 改正履歴（施行日・改正法令・現行/過去/未施行） | 同上 |
-| `compare_article` | 同じ条の二つの時点の新旧比較 | 同上 |
+| `compare_article` | 同じ条の二つの時点の新旧比較と、その間の改正の経過措置 | 同上 |
 | `search_law_text` | 本文の全文検索（空白区切り AND）。上位 3 法令はその文が第何条かも示す | e-Gov 法令API v2 `/keyword`・本文 |
 | `verify_citations` | 文章中の法令引用を取り出し、法令・条・項・号の実在を確認。存在しない条・項、法令番号と名称の食い違い、架空の法令名、廃止法令を知らせ、照合用の抜粋を付ける（[評価](#引用確認の評価)）。`detail=true` で引用した項・号の本文を長く返す（答えの内容と突き合わせるため） | `data/structure.json.gz`・`data/law_names.json.gz` + e-Gov（1 回最大 10 件） |
 | `find_citing_provisions` | **逆引き**: この条（または法令全体）を引用・委任元として参照している条文を法令ごとに。`depth=2` で間接的な影響範囲 | `data/graph.json.gz`（jlawcite から生成） |
 | `find_cited_provisions` | この条が引用している条・委任先の政令省令 | 同上 |
 | `search_diet_records` | 国会会議録の発言検索（立法趣旨・政府答弁の確認） | [国会会議録検索システム 検索用API](https://kokkai.ndl.go.jp/api.html) |
 
-未対応: 附則・別表の中身の確認、基本通達以外の通達・判例・条例の実在確認（引用は見つけて「確かめていない」と示す）、法令の意味検索。
+未対応: 附則の条を指定して読むこと（経過措置の抜粋は出る）、別表の中身の確認、基本通達以外の通達・判例・条例の実在確認（引用は見つけて「確かめていない」と示す）、法令の意味検索。
+
+## 附則の経過措置の知らせ
+
+ある日に**施行されていた**条文と、その件に**適用される**条文は、同じとは限りません。改正附則に「施行日前にされた申請については、なお従前の例による」とあれば、改正後に処分する場合でも改正前の条文によります。
+たとえば民法第404条（法定利率）は 2020-04-01 の改正で年 5% から 3% になりましたが、施行日前に利息が生じた債権は、附則第15条により従前の利率のままです。
+
+- `get_article` に `asof` を付けると、その条に触れる経過措置の抜粋を、`asof` までに施行された改正・後に施行された改正・どちらか分からないもの（一つの改正法で施行日が分かれるなど）に分けて示す。`asof` がなければ、あることだけを 1 行で知らせる。`compare_article` は二つの時点の間に施行された改正の分を示す
+- `data/transition.json.gz` は `scripts/export_transition.py` が引用グラフと同じ検索DBから作る。2015 年以降に公布された改正の附則のうち「なお従前の例による」「なおその効力を有する」「…以後に…について適用する」などの文で、罰則だけのものは除く。e-Gov への問い合わせは増えない
+- **どの版が適用されるかは判定しない。** 条との結び付けは自動で、関係のない条が混ざることも、拾い漏れもある。経過措置を別の政令で定める場合と、「…とみなす」だけの規定は含まない。「見つかりませんでした」は、ないという意味ではない
 
 ## 引用確認のしくみ（verify_citations）
 
@@ -112,7 +121,7 @@ AI が `compare_article`・`find_citing_provisions`・`search_diet_records` を�
 
 ## データの更新
 
-jlawcite は毎月 e-Gov から作り直されます（Hugging Face に日付のタグ）。このリポジトリの GitHub Actions（`.github/workflows/data-refresh.yml`）が毎日それを確かめ、新しければ `data/` の 3 ファイルを同じ検索DBから作り直し、テスト・評価（dev・test）・文書の数値（`scripts/render_docs.py`）を更新してコミットします。dev の評価が前回より 0.5 ポイント以上悪くなったときは反映しません。main への push で接続先も更新されます。いまのデータの出どころは `data/SOURCE.json`。
+jlawcite は毎月 e-Gov から作り直されます（Hugging Face に日付のタグ）。このリポジトリの GitHub Actions（`.github/workflows/data-refresh.yml`）が毎日それを確かめ、新しければ `data/` の 4 ファイルを同じ検索DBから作り直し、テスト・評価（dev・test）・文書の数値（`scripts/render_docs.py`）を更新してコミットします。dev の評価が前回より 0.5 ポイント以上悪くなったときは反映しません。main への push で接続先も更新されます。いまのデータの出どころは `data/SOURCE.json`。
 
 ## 開発
 
@@ -122,7 +131,7 @@ npm test            # 単体テスト（実 API は呼ばない）
 npm run build
 LIVE=1 npx vitest run test/live   # 実 API に数件だけ問い合わせる（手で実行するときだけ）
 node eval/verify_eval.mjs --gold <jlawcite の eval/v2/nta_gold.jsonl> --split dev   # 引用確認の評価（API は呼ばない）
-python scripts/refresh_data.py --work work   # data/ を jlawcite の最新スナップショットに（3 ファイルを同じ検索DBから。pip install jlawcite が必要）
+python scripts/refresh_data.py --work work   # data/ を jlawcite の最新スナップショットに（4 ファイルを同じ検索DBから。pip install jlawcite が必要）
 python scripts/render_docs.py                # README・DATA_LICENSE の数値と日付を data/・eval/results/ から埋める
 python scripts/build_mcpb.py                 # Claude デスクトップの拡張（work/jp-law-mcp-<版>.mcpb）
 ```

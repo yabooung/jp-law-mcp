@@ -3,8 +3,10 @@ import { z } from "zod";
 
 import { articleLabel, diffLines, parseArticleNumber, renderArticle } from "../lib/article.js";
 import { subordinateCiting } from "../lib/subordinate.js";
+import { transitionBetween, transitionNotes } from "../lib/transition.js";
 import type { CitationGraph } from "../sources/graph.js";
 import type { LawNames } from "../sources/names.js";
+import type { Transitions } from "../sources/transition.js";
 import {
   ASOF_MIN, EGOV_SOURCE, EgovClient, EgovError, LAW_ID_RE, egovLawUrl,
   type LawDataResponse, type RevisionInfo,
@@ -95,7 +97,7 @@ async function fetchArticle(client: EgovClient, law: string, article: string, as
 
 export function registerLawTools(
   server: McpServer, client: EgovClient, today: () => string = () => new Date().toISOString().slice(0, 10), names?: () => LawNames,
-  graph?: () => CitationGraph,
+  graph?: () => CitationGraph, transitions?: () => Transitions | undefined,
 ): void {
   const dict = () => names?.();
   server.registerTool(
@@ -145,7 +147,8 @@ export function registerLawTools(
       title: "条文を読む（時点指定可）",
       description:
         "法令の条文（本則の条）を返します。asof を指定すると、その日に施行されていた版の条文を返します（2017-04-01 以降）。" +
-        "処分・申請の当時に適用された条文（行為時法）の確認に使います。現行の条文には施行予定の改正があれば知らせます。",
+        "処分・申請の当時の条文の確認に使いますが、施行されていた条文と、その件に適用される条文は、改正附則の経過措置（「なお従前の例による」など）で違うことがあります。" +
+        "asof を指定すると、この条に触れる経過措置の抜粋を添えます。どちらの版が適用されるかは判定しないので、附則を確かめてから答えてください。現行の条文には施行予定の改正があれば知らせます。",
       inputSchema: {
         law: z.string().min(1).max(120).describe("法令名・略称・法令ID。例: 行政手続法、405AC0000000088"),
         article: z.string().min(1).max(30).describe("条番号。例: 8、第八条、36条の2"),
@@ -184,6 +187,11 @@ export function registerLawTools(
         // 現行の法律の条なら、この条を引用している施行令・施行規則の条を添える（委任先を記憶で書かないように）
         const sub = !asof && graph ? subordinateCiting(graph(), lawId, num) : undefined;
         if (sub) out.push(`この条を引用している施行令・施行規則: ${sub}（引用グラフ ${graph!().meta.egov_snapshot} 時点。get_article で読めます）`);
+        const trans = transitions?.();
+        if (trans) {
+          const notes = transitionNotes(trans, { lawId, article: num, revisions: revs?.revisions ?? [], enactedOn: data.law_info.promulgation_date }, asof);
+          if (notes.length) out.push(...notes, "");
+        }
         out.push(`原文: ${egovLawUrl(lawId, r.law_revision_id)}`, FOOTER);
         return ok(out.join("\n"));
       } catch (e) {
@@ -222,7 +230,7 @@ export function registerLawTools(
     "compare_article",
     {
       title: "条文の新旧比較",
-      description: "同じ条の二つの時点の条文を比べ、変わった行を示します（- が旧、+ が新）。どちらの時点も 2017-04-01 以降。",
+      description: "同じ条の二つの時点の条文を比べ、変わった行を示します（- が旧、+ が新）。どちらの時点も 2017-04-01 以降。この間の改正の附則にこの条に触れる経過措置があれば抜粋を添えます。",
       inputSchema: {
         law: z.string().min(1).max(120).describe("法令名・略称・法令ID"),
         article: z.string().min(1).max(30).describe("条番号。例: 8、第八条、36条の2"),
@@ -245,7 +253,13 @@ export function registerLawTools(
         const d = diffLines(a.lines, b.lines);
         const changed = d.some((l) => !l.startsWith("  "));
         const body = changed ? d : ["差分なし（この条は両時点で同じ文言です）。"];
-        return ok([...head, ...body, "", `旧原文: ${egovLawUrl(a.lawId, ra.law_revision_id)}`, `新原文: ${egovLawUrl(b.lawId, rb.law_revision_id)}`, FOOTER].join("\n"));
+        const trans = transitions?.();
+        const notes: string[] = [];
+        if (trans) {
+          const revs = await client.revisions(b.lawId).catch(() => null);
+          notes.push(...transitionBetween(trans, { lawId: b.lawId, article: b.num, revisions: revs?.revisions ?? [], enactedOn: b.data.law_info.promulgation_date }, from, to ?? today()));
+        }
+        return ok([...head, ...body, "", ...(notes.length ? [...notes, ""] : []), `旧原文: ${egovLawUrl(a.lawId, ra.law_revision_id)}`, `新原文: ${egovLawUrl(b.lawId, rb.law_revision_id)}`, FOOTER].join("\n"));
       } catch (e) {
         return fail(errorText(e));
       }

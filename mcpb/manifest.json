@@ -26,7 +26,7 @@
   },
   "tools": [
     { "name": "find_law", "description": "法令名・略称から法令ID・種別・現行/廃止を調べる" },
-    { "name": "get_article", "description": "条文を読む。asof でその日に施行されていた版" },
+    { "name": "get_article", "description": "条文を読む。asof でその日に施行されていた版と、改正附則の経過措置の知らせ" },
     { "name": "law_history", "description": "改正履歴（施行日・改正法令・現行/過去/未施行）" },
     { "name": "compare_article", "description": "同じ条の二つの時点の新旧比較" },
     { "name": "search_law_text", "description": "本文の全文検索（空白区切り AND）" },

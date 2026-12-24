@@ -1,6 +1,6 @@
-"""data/ の 3 ファイルを jlawcite の最新スナップショットに合わせて作り直す（毎日の GitHub Actions と手元で同じもの）。
+"""data/ の 4 ファイルを jlawcite の最新スナップショットに合わせて作り直す（毎日の GitHub Actions と手元で同じもの）。
 
-jlawcite は毎月 e-Gov から作り直して Hugging Face に日付のタグを付けて出す。そのたびに graph・law_names・structure を
+jlawcite は毎月 e-Gov から作り直して Hugging Face に日付のタグを付けて出す。そのたびに graph・law_names・structure・transition を
 同じ検索DB 1 つから作り、どの DB から作ったか（index/MANIFEST.json）を data/SOURCE.json に書く。
 
     python scripts/refresh_data.py --check                  # 最新の MANIFEST が data/SOURCE.json と違えば changed=true
@@ -77,6 +77,7 @@ def main() -> int:
     run(sys.executable, "scripts/export_graph.py", *common)
     run(sys.executable, "scripts/export_names.py", *common)
     run(sys.executable, "scripts/export_structure.py", *common)
+    run(sys.executable, "scripts/export_transition.py", *common)
     SOURCE.write_text(json.dumps({"hf_dataset": HF, **{k: m[k] for k in KEYS}}, ensure_ascii=False, indent=1) + "\n",
                       encoding="utf-8", newline="\n")
     print(f"data/ ← jlawcite {m['jlawcite']} · e-Gov {tag} (as_of {m['as_of']}), gold → {gold}")

@@ -1,7 +1,7 @@
 """README・DATA_LICENSE の数値と日付を data/ と eval/results/ から埋める（文書がいつもデータと合うように）。
 
-文書の中の値は `<!--v:キー-->値<!--/v-->` で囲む（コメントは表示されない）。data/ の 3 ファイルと SOURCE.json が
-同じ e-Gov スナップショット・同じ jlawcite の版でなければ止める（3 ファイルは同じ検索DB 1 つから作る決まり）。
+文書の中の値は `<!--v:キー-->値<!--/v-->` で囲む（コメントは表示されない）。data/ の 4 ファイルと SOURCE.json が
+同じ e-Gov スナップショット・同じ jlawcite の版でなければ止める（4 ファイルは同じ検索DB 1 つから作る決まり）。
 
     python scripts/render_docs.py          # 書き換える
     python scripts/render_docs.py --check  # 古い文書があれば終了コード 1
@@ -39,6 +39,9 @@ def values(root: Path = ROOT) -> dict[str, str]:
     seen = {("graph", graph["meta"]["egov_snapshot"], graph["meta"]["jlawcite"]),
             ("law_names", names["meta"]["egov_snapshot"], names["meta"]["jlawcite"]),
             ("structure", st["snapshot"], st.get("jlawcite")), ("SOURCE.json", src["snapshot"], src["jlawcite"])}
+    if (root / "data/transition.json.gz").exists():
+        tr = load("transition.json.gz")
+        seen.add(("transition", tr["snapshot"], tr["jlawcite"]))
     if len({(s, j) for _, s, j in seen}) != 1:
         raise SystemExit(f"data/ のスナップショット・版がそろっていない: {sorted(seen)}")
 

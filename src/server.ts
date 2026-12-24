@@ -5,6 +5,7 @@ import { CitationGraph, defaultGraph } from "./sources/graph.js";
 import { KokkaiClient } from "./sources/kokkai.js";
 import { LawNames, defaultNames } from "./sources/names.js";
 import { LawStructure, defaultStructure } from "./sources/structure.js";
+import { Transitions, defaultTransitions } from "./sources/transition.js";
 import { NoticeIndex, defaultNotices } from "./sources/tsutatsu.js";
 import { registerPrompts } from "./prompts.js";
 import { registerDietTools } from "./tools/diet.js";
@@ -21,6 +22,7 @@ export interface ServerDeps {
   names?: () => LawNames;
   structure?: () => LawStructure;
   notices?: () => NoticeIndex | undefined;
+  transitions?: () => Transitions | undefined;
   today?: () => string;
 }
 
@@ -34,6 +36,7 @@ export const INSTRUCTIONS = [
   "❌（存在しない）と出た引用は直すか取り除き、⚠ の引用は理由（法令名の推定・改正前の版など）を確かめてから使ってください。",
   "条文の中身に触れた答えでは detail=true にして、返ってきた条文の抜粋と答えの内容が合っているかも確かめてください。",
   "条文の中身を述べるときは、get_article で原文を読んでから書いてください（覚えている内容と違うことがあります）。",
+  "処分・申請などの当時の条文を答えるときは asof を指定し、get_article が示す附則の経過措置を確かめてください。その日に施行されていた条文が、その件に適用されるとは限りません。",
   "このツールが返すのは法令と国会会議録だけです。通達・判例・条例などに触れるときは、このツールでは確かめていないと答えに書いてください。",
 ].join("");
 
@@ -42,7 +45,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
   const server = new McpServer({ name: "jp-law-mcp", version: VERSION }, { instructions: INSTRUCTIONS });
   const egov = deps.egov ?? new EgovClient();
   const names = deps.names ?? defaultNames;
-  registerLawTools(server, egov, deps.today, names, deps.graph ?? defaultGraph);
+  registerLawTools(server, egov, deps.today, names, deps.graph ?? defaultGraph, deps.transitions ?? defaultTransitions);
   registerSearchTools(server, egov);
   registerVerifyTools(server, egov, names, deps.structure ?? defaultStructure, deps.notices ?? defaultNotices);
   registerGraphTools(server, deps.graph ?? defaultGraph, egov, names);
