@@ -1,6 +1,6 @@
 {
  "split": "test",
- "date": "2026-12-24",
+ "date": "2026-12-27",
  "cases": 595,
  "A": {
   "gold_articles": 1261,
@@ -101,5 +101,5 @@
    "no_item": 3
   }
  },
- "source": "e-Gov snapshot 2026-12-14 (data/structure.json.gz, no API calls)"
+ "source": "e-Gov snapshot 2026-12-25 (data/structure.json.gz, no API calls)"
 }
