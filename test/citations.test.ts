@@ -10,7 +10,7 @@ import { EgovClient } from "../src/sources/egov.js";
 import { KokkaiClient } from "../src/sources/kokkai.js";
 import { LawNames } from "../src/sources/names.js";
 import { LawStructure } from "../src/sources/structure.js";
-import { collectArticles } from "../src/tools/search.js";
+import { collectArticles, locateSentence } from "../src/tools/search.js";
 
 const GYO = "405AC0000000088";
 const SHO = "340AC0000000033";
@@ -275,6 +275,19 @@ describe("search_law_text", () => {
     const r = await call("search_law_text", { keyword: "存在しない語" });
     expect(r.isError).toBe(false);
     expect(r.text).toContain("NOT_FOUND");
+  });
+
+  it("tells apart articles that begin with the same words", () => {
+    const head = "主催者は、会場の使用を始める日の七日前までに、政令で定めるところにより、開催の場所及び期間を記載した書面を添えて、";
+    const arts = [
+      { num: "7", text: `${head}消防長に届け出なければならない。` },
+      { num: "9", text: `2${head}警察署長に届け出なければならない。` },
+      { num: "11", text: `${head}消防長に届け出なければならない。` },
+    ];
+    expect(locateSentence(arts, `${head}警察署長に届け出な`).map((a) => a.num)).toEqual(["9"]);
+    expect(locateSentence(arts, `${head}消防長に届け出な`).map((a) => a.num)).toEqual(["7", "11"]); // 決められないものは決めない
+    expect(locateSentence(arts, "消防長に届け出なければならない。").map((a) => a.num)).toEqual(["7", "11"]);
+    expect(locateSentence(arts, "ない文")).toEqual([]);
   });
 
   it("collects main-provision articles only", () => {

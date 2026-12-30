@@ -42,6 +42,23 @@ export function collectArticles(fullText: unknown): Array<{ num: string; text: s
   return out;
 }
 
+const PROBE_MIN = 40;
+
+/**
+ * 検索で返った文が載っている条。書き出しが同じ条が複数あることがあるので、文の頭からいちばん長く一致する条を選ぶ。
+ * 最後まで同じなら決められないので、すべて返す。
+ */
+export function locateSentence<T extends { text: string }>(arts: T[], sentence: string): T[] {
+  const s = squash(sentence);
+  let found = arts.filter((a) => a.text.includes(s.slice(0, PROBE_MIN)));
+  for (let n = PROBE_MIN + 1; found.length > 1 && n <= s.length; n++) {
+    const longer = found.filter((a) => a.text.includes(s.slice(0, n)));
+    if (longer.length === 0) break;
+    found = longer;
+  }
+  return found;
+}
+
 export function registerSearchTools(server: McpServer, client: EgovClient): void {
   server.registerTool(
     "search_law_text",
@@ -81,9 +98,8 @@ export function registerSearchTools(server: McpServer, client: EgovClient): void
           for (const s of it.sentences.slice(0, 3)) {
             let where = s.position === "mainprovision" ? "本則" : "附則";
             if (arts && s.position === "mainprovision") {
-              const probe = squash(plain(s.text)).slice(0, 40);
-              const a = arts.find((x) => x.text.includes(probe));
-              if (a) where = articleLabel(a.num);
+              const found = locateSentence(arts, plain(s.text));
+              if (found.length) where = found.slice(0, 3).map((a) => articleLabel(a.num)).join("・") + (found.length > 1 ? `${found.length > 3 ? " ほか" : ""}のいずれか（同じ文）` : "");
             }
             lines.push(`- [${where}] ${highlight(s.text)}`);
           }
