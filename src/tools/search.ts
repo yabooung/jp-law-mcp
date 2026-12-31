@@ -1,8 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { articleLabel, parseArticleNumber, renderArticle } from "../lib/article.js";
-import { paragraphs, yomikaeBrief } from "../lib/yomikae.js";
+import { articleLabel, articleParagraphs, parseArticleNumber, renderArticle } from "../lib/article.js";
+import { yomikaeBrief } from "../lib/yomikae.js";
 import { EGOV_SOURCE, EgovClient, EgovError, egovLawUrl } from "../sources/egov.js";
 import type { LawNames } from "../sources/names.js";
 import type { Yomikae } from "../sources/yomikae.js";
@@ -38,8 +38,7 @@ export function collectArticles(fullText: unknown): CollectedArticle[] {
           const title = (a as { ArticleTitle?: string }).ArticleTitle ?? "";
           const num = parseArticleNumber(title);
           if (!num) continue;
-          const lines = renderArticle({ Article: a });
-          out.push({ num, text: squash(lines.join("")), paras: paragraphs(lines) });
+          out.push({ num, text: squash(renderArticle({ Article: a }).join("")), paras: articleParagraphs({ Article: a }) });
         }
       } else visit(v, main);
     }

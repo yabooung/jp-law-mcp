@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { articleLabel, diffLines, parseArticleNumber, renderArticle } from "../lib/article.js";
+import { articleLabel, articleParagraphs, diffLines, parseArticleNumber, renderArticle } from "../lib/article.js";
 import { subordinateCiting } from "../lib/subordinate.js";
 import { transitionBetween, transitionNotes } from "../lib/transition.js";
 import { yomikaeNotes } from "../lib/yomikae.js";
@@ -177,7 +177,7 @@ export function registerLawTools(
         const readings = yomikae?.();
         if (readings) {
           const d = dict();
-          const notes = yomikaeNotes(readings, lawId, num, lines, (id) => (id === lawId ? r.law_title : d?.titleOf(id)), asof);
+          const notes = yomikaeNotes(readings, lawId, num, articleParagraphs(data.law_full_text), (id) => (id === lawId ? r.law_title : d?.titleOf(id)), asof);
           if (notes.length) out.push(...notes, "");
         }
         if (revs) {

@@ -4,10 +4,12 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
 
+import { articleParagraphs } from "../src/lib/article.js";
 import { yomikaeBrief, yomikaeNotes } from "../src/lib/yomikae.js";
 import { createServer } from "../src/server.js";
 import { EgovClient } from "../src/sources/egov.js";
 import { Yomikae, defaultYomikae } from "../src/sources/yomikae.js";
+import { collectArticles } from "../src/tools/search.js";
 
 // 条文はすべて架空のもの
 const A = "999AC0000000001";
@@ -15,7 +17,7 @@ const B = "999AC0000000002";
 const C = "999CO0000000003";
 const TITLES: Record<string, string> = { [A]: "見本市開催法", [B]: "巡回展示法", [C]: "見本市開催法施行令" };
 const titleOf = (id: string) => TITLES[id];
-const LINES = ["第四条（届出）", "主催者は、開催の日の七日前までに届け出なければならない。", "２　主催者は、会場に四人以上の係員を置かなければならない。", "　一　受付の係員"];
+const PARAS = ["主催者は、開催の日の七日前までに届け出なければならない。", "主催者は、会場に四人以上の係員を置かなければならない。一受付の係員"];
 const Y = new Yomikae({
   snapshot: "2026-01-01",
   laws: { [A]: { "4": [
@@ -28,36 +30,36 @@ const Y = new Yomikae({
 
 describe("yomikaeNotes", () => {
   it("shows who the reading is for, where it is written, and the sentence with the replaced words", () => {
-    const text = yomikaeNotes(Y, A, "4", LINES, titleOf).join("\n");
+    const text = yomikaeNotes(Y, A, "4", PARAS, titleOf).join("\n");
     expect(text).toContain("次の対象に当たるときだけ");
     expect(text).toContain("第1項「主催者は、開催の日の【七日→三日】前までに届け出なければならない。」｜対象: 巡回展示に準用（巡回展示法第9条第2項）");
     expect(text).toContain("第2項「主催者は、会場に【四人→八人】以上の係員を");
   });
 
   it("puts the same law first, then its orders, then other laws", () => {
-    const text = yomikaeNotes(Y, A, "4", LINES, titleOf).join("\n");
+    const text = yomikaeNotes(Y, A, "4", PARAS, titleOf).join("\n");
     const at = ["この法令の第12条第1項", "見本市開催法施行令第2条第1項", "巡回展示法第9条第2項"].map((s) => text.indexOf(s));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
 
   it("drops a reading whose original words are not in the text any more", () => {
-    expect(yomikaeNotes(Y, A, "4", LINES, titleOf).join("\n")).not.toContain("古い字句");
+    expect(yomikaeNotes(Y, A, "4", PARAS, titleOf).join("\n")).not.toContain("古い字句");
   });
 
   it("says nothing for an article without readings", () => {
-    expect(yomikaeNotes(Y, A, "5", LINES, titleOf)).toEqual([]);
-    expect(yomikaeNotes(Y, B, "4", LINES, titleOf)).toEqual([]);
+    expect(yomikaeNotes(Y, A, "5", PARAS, titleOf)).toEqual([]);
+    expect(yomikaeNotes(Y, B, "4", PARAS, titleOf)).toEqual([]);
   });
 
   it("notes that the provision may not have existed on asof", () => {
-    expect(yomikaeNotes(Y, A, "4", LINES, titleOf, "2019-04-01").join("\n")).toContain("2019-04-01 の時点にその規定があったとは限りません");
+    expect(yomikaeNotes(Y, A, "4", PARAS, titleOf, "2019-04-01").join("\n")).toContain("2019-04-01 の時点にその規定があったとは限りません");
   });
 
   it("groups the same change and stays short for an article read by many provisions", () => {
     const many = new Yomikae({ snapshot: "2026-01-01", laws: { [A]: { "4": Array.from({ length: 60 }, (_, i) =>
       [B, String(i + 1), 1, `第${i}種の展示`.padEnd(100, "長"), [[1, "七日", i % 20 ? "三日" : `${i}日`]]] as [string, string, number, string, Array<[number, string, string]>]) } } });
-    const lines = yomikaeNotes(many, A, "4", LINES, titleOf);
+    const lines = yomikaeNotes(many, A, "4", PARAS, titleOf);
     expect(lines.filter((l) => l.includes("【七日→三日】"))).toHaveLength(1);
     expect(lines.join("\n")).toContain("ほか 45 件");
     expect(lines.join("\n").length).toBeLessThan(2500);
@@ -68,7 +70,7 @@ describe("long words in 【前→後】", () => {
   const long = "（前条第一項の承認を受けた場合を除き、小規模な主催者にあつては、三日（当該主催者が法人以外の者である場合において、これを下回る期間を規約で定めた場合にあつては、その期間）前。以下この条において同じ。）";
   const show = (from: string, to: string) => {
     const y = new Yomikae({ snapshot: "2026-01-01", laws: { [A]: { "4": [[B, "9", 1, "巡回展示", [[1, from, to]]]] } } });
-    return /【.*】/.exec(yomikaeNotes(y, A, "4", ["第四条", `開催の日の${from}前までに届け出る。`], titleOf).join("\n").split("\n").at(-2)!)![0];
+    return /【.*】/.exec(yomikaeNotes(y, A, "4", [`開催の日の${from}前までに届け出る。`], titleOf).join("\n").split("\n").at(-2)!)![0];
   };
 
   it("does not stop in the middle of a parenthesis that the reading removes", () => {
@@ -110,7 +112,7 @@ describe("yomikaeBrief", () => {
   it("shows three and points to get_article for the rest", () => {
     const many = new Yomikae({ snapshot: "2026-01-01", laws: { [A]: { "4": Array.from({ length: 9 }, (_, i) =>
       [B, String(i + 1), 1, `第${i}種の展示`.padEnd(100, "長"), [[1, "七日", "三日"]]] as [string, string, number, string, Array<[number, string, string]>]) } } });
-    const line = yomikaeBrief(many, A, "4", LINES[1], titleOf, 1)!;
+    const line = yomikaeBrief(many, A, "4", PARAS[0], titleOf, 1)!;
     expect(line).toContain("ほか 6 件（第4条を get_article で読むと一覧が出ます）");
     expect(line.length).toBeLessThan(400);
   });
@@ -167,6 +169,20 @@ describe("tools", () => {
     const r = await call(() => undefined);
     expect(r.isError).toBe(false);
     expect(r.text).not.toContain("⚠ 読替え");
+  });
+});
+
+// 古い法令の原文には項番号がない（刑事訴訟法など）
+describe("an article whose paragraphs have no numbers", () => {
+  const LAW = "323AC0000000999";
+  const ARTICLE = { ArticleTitle: "第四条", Paragraph: PARAS.map((t) => ({ ParagraphNum: "", ParagraphSentence: t })) };
+  const y = new Yomikae({ snapshot: "2026-01-01", laws: { [LAW]: { "4": [[LAW, "9", 1, "巡回展示", [[2, "四人", "八人"]]]] } } });
+
+  it("still finds the second paragraph", () => {
+    const paras = articleParagraphs({ Article: ARTICLE });
+    expect(paras).toHaveLength(2);
+    expect(yomikaeNotes(y, LAW, "4", paras, titleOf).join("\n")).toContain("第2項「主催者は、会場に【四人→八人】");
+    expect(collectArticles({ MainProvision: { Article: ARTICLE } })[0].paras).toEqual(paras);
   });
 });
 

@@ -71,18 +71,32 @@ function renderItems(o: Record<string, Json>, key: string, depth: number, out: s
   }
 }
 
+/**
+ * 項ごとの行（項番号は付けない）。古い法令には項番号のない原文がある（刑事訴訟法など）ので、
+ * 項を数えるときは番号ではなくこの並びを使う。
+ */
+function paragraphLines(art: Record<string, Json>): Array<{ num: string; lines: string[] }> {
+  const paras = Array.isArray(art.Paragraph) ? art.Paragraph : art.Paragraph ? [art.Paragraph] : [];
+  return (paras as Array<Record<string, Json>>).map((p) => {
+    const lines = [sentences(p.ParagraphSentence)];
+    renderItems(p, "Item", 1, lines);
+    if ("TableStruct" in p) lines.push("　［表あり — 原文を参照］");
+    return { num: (p.ParagraphNum as string | null) ?? "", lines };
+  });
+}
+
+/** 項ごとの本文（空白を除く。項番号は含まない） */
+export function articleParagraphs(fullText: Json): string[] {
+  const art = (fullText as { Article?: Record<string, Json> })?.Article;
+  return art ? paragraphLines(art).map((p) => p.lines.join("").replace(/\s+/g, "")) : [];
+}
+
 /** 条文（簡易版 JSON の `{Article: {...}}`）を行の配列に。1 行目は条名と見出し。 */
 export function renderArticle(fullText: Json): string[] {
   const art = (fullText as { Article?: Record<string, Json> })?.Article;
   if (!art) return [sentences(fullText)];
   const out = [`${art.ArticleTitle ?? ""}${art.ArticleCaption ?? ""}`];
-  const paras = Array.isArray(art.Paragraph) ? art.Paragraph : art.Paragraph ? [art.Paragraph] : [];
-  for (const p of paras as Array<Record<string, Json>>) {
-    const num = (p.ParagraphNum as string | null) ?? "";
-    out.push(`${num}${num ? "　" : ""}${sentences(p.ParagraphSentence)}`);
-    renderItems(p, "Item", 1, out);
-    if ("TableStruct" in p) out.push("　［表あり — 原文を参照］");
-  }
+  for (const { num, lines: [first, ...rest] } of paragraphLines(art)) out.push(`${num}${num ? "　" : ""}${first}`, ...rest);
   return out;
 }
 

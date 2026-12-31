@@ -63,17 +63,6 @@ function pair(from: string, to: string, max: number): string {
   return `【${shorten(a, b, max)}→${shorten(b, a, max)}】`;
 }
 
-/** renderArticle の行を項ごとの本文に（2 項以降は行頭に項番号がある） */
-export function paragraphs(lines: string[]): string[] {
-  const out = [""];
-  for (const l of lines.slice(1)) {
-    const m = /^([0-9０-９]+)　/.exec(l);
-    if (m) out.push("");
-    out[out.length - 1] += squash(m ? l.slice(m[0].length) : l);
-  }
-  return out;
-}
-
 /** 「…の日から【七日→三日】以内に…」。いまの条文に読替え前の字句がなければ undefined（索引を作った後に改正された） */
 function change(paras: string[], c: Reading["changes"][number]): string | undefined {
   const i = c.paragraph ? c.paragraph - 1 : paras.findIndex((p) => p.includes(c.from));
@@ -113,9 +102,8 @@ export function yomikaeBrief(y: Yomikae, lawId: string, article: string, shown: 
   return `⚠ 読替え（次の対象に当たるときだけ${asof ? `。${asof} の時点にその規定があったとは限りません` : ""}）: ${rows.slice(0, BRIEF_ROWS).join("／")}${rows.length > BRIEF_ROWS ? `／ほか ${rows.length - BRIEF_ROWS} 件（${articleLabel(article)}を get_article で読むと一覧が出ます）` : ""}`;
 }
 
-/** get_article 用。lines は返す条文（renderArticle の結果） */
-export function yomikaeNotes(y: Yomikae, lawId: string, article: string, lines: string[], titleOf: TitleOf, asof?: string): string[] {
-  const paras = paragraphs(lines);
+/** get_article 用。paras は返す条文の項ごとの本文（articleParagraphs の結果） */
+export function yomikaeNotes(y: Yomikae, lawId: string, article: string, paras: string[], titleOf: TitleOf, asof?: string): string[] {
   const where = whereIn(lawId, titleOf);
   // 同じ読替えはまとめる
   const groups = new Map<string, Reading[]>();
