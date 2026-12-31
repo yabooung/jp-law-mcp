@@ -55,7 +55,7 @@ AI が `compare_article`・`find_citing_provisions`・`search_diet_records` を�
 | ツール | 内容 | データ源 |
 |---|---|---|
 | `find_law` | 法令名・略称から法令ID・種別・現行/廃止を調べる。旧題名・施行予定の改正後の題名なら、いまの法令を示す | [e-Gov 法令API v2](https://laws.e-gov.go.jp/api/2/swagger-ui/) |
-| `get_article` | 条文を読む。`asof` でその日に施行されていた版と、その条に触れる[附則の経過措置](#附則の経過措置の知らせ)。現行なら施行予定の改正を警告 | 同上 + `data/transition.json.gz` |
+| `get_article` | 条文を読む。`asof` でその日に施行されていた版と、その条に触れる[附則の経過措置](#附則の経過措置の知らせ)。現行なら施行予定の改正を警告。この条の数値を特定の対象について変える[読替え規定](#読替え規定の知らせ)も示す | 同上 + `data/transition.json.gz`・`data/yomikae.json.gz` |
 | `law_history` | 改正履歴（施行日・改正法令・現行/過去/未施行） | 同上 |
 | `compare_article` | 同じ条の二つの時点の新旧比較と、その間の改正の経過措置 | 同上 |
 | `search_law_text` | 本文の全文検索（空白区切り AND）。上位 3 法令はその文が第何条かも示す | e-Gov 法令API v2 `/keyword`・本文 |
@@ -74,6 +74,16 @@ AI が `compare_article`・`find_citing_provisions`・`search_diet_records` を�
 - `get_article` に `asof` を付けると、その条に触れる経過措置の抜粋を、`asof` までに施行された改正・後に施行された改正・どちらか分からないもの（一つの改正法で施行日が分かれるなど）に分けて示す。`asof` がなければ、あることだけを 1 行で知らせる。`compare_article` は二つの時点の間に施行された改正の分を示す
 - `data/transition.json.gz` は `scripts/export_transition.py` が引用グラフと同じ検索DBから作る。2015 年以降に公布された改正の附則のうち「なお従前の例による」「なおその効力を有する」「…以後に…について適用する」などの文で、罰則だけのものは除く。e-Gov への問い合わせは増えない
 - **どの版が適用されるかは判定しない。** 条との結び付けは自動で、関係のない条が混ざることも、拾い漏れもある。経過措置を別の政令で定める場合と、「…とみなす」だけの規定は含まない。「見つかりませんでした」は、ないという意味ではない
+
+## 読替え規定の知らせ
+
+ある条の期間・割合・人数などが、別の条の「第N条中「A」とあるのは「B」とする」「…と読み替える」によって、特定の対象についてだけ別の数値になることがあります。読み替えられる側の条を読んでも、そのことは分かりません。
+たとえば刑事訴訟法第423条第2項の「三日」は、裁判員の参加する刑事裁判に関する法律第42条第1項の異議の申立てでは「一日」と読み替えられます（同条第3項）。
+
+- `get_article` は、読み替えられる側の条を返すときに、対象・読替えを定めている条・読み替えた後の文の一部（「…受け取つた日から【三日→一日】以内に…」）を示す。**その件が対象に当たるかは判定しない。** いまの条文に読替え前の字句がなければ（索引を作った後の改正など）示さない
+- `search_law_text` と `verify_citations` は、見つけた文・引用した項の中の数値を読み替える規定があれば、その下に 1 行で添える（3 件まで。残りは `get_article` で）
+- `data/yomikae.json.gz`（読み替えられる条 <!--v:yomikae.articles-->1,402<!--/v-->）は `scripts/export_yomikae.mjs` が引用グラフと同じ検索DBの本則から作る。残すのは数値が変わる読替えだけで、読み替えられる条の本文に読替え前の字句がそのままあるものに限る。e-Gov への問い合わせは増えない
+- 拾えないもの: 表による読替え（「次の表の上欄に掲げる…」）、附則による・附則への読替え、改正前の法令への読替え、「…中「A」とあるのは」の形を取らない特例、すでに読み替えられた字句をさらに読み替えるもの
 
 ## 引用確認のしくみ（verify_citations）
 
@@ -121,7 +131,7 @@ AI が `compare_article`・`find_citing_provisions`・`search_diet_records` を�
 
 ## データの更新
 
-jlawcite は毎月 e-Gov から作り直されます（Hugging Face に日付のタグ）。このリポジトリの GitHub Actions（`.github/workflows/data-refresh.yml`）が毎日それを確かめ、新しければ `data/` の 4 ファイルを同じ検索DBから作り直し、テスト・評価（dev・test）・文書の数値（`scripts/render_docs.py`）を更新してコミットします。dev の評価が前回より 0.5 ポイント以上悪くなったときは反映しません。main への push で接続先も更新されます。いまのデータの出どころは `data/SOURCE.json`。
+jlawcite は毎月 e-Gov から作り直されます（Hugging Face に日付のタグ）。このリポジトリの GitHub Actions（`.github/workflows/data-refresh.yml`）が毎日それを確かめ、新しければ `data/` の 5 ファイルを同じ検索DBから作り直し、テスト・評価（dev・test）・文書の数値（`scripts/render_docs.py`）を更新してコミットします。dev の評価が前回より 0.5 ポイント以上悪くなったときは反映しません。main への push で接続先も更新されます。いまのデータの出どころは `data/SOURCE.json`。
 
 ## 開発
 
@@ -131,7 +141,7 @@ npm test            # 単体テスト（実 API は呼ばない）
 npm run build
 LIVE=1 npx vitest run test/live   # 実 API に数件だけ問い合わせる（手で実行するときだけ）
 node eval/verify_eval.mjs --gold <jlawcite の eval/v2/nta_gold.jsonl> --split dev   # 引用確認の評価（API は呼ばない）
-python scripts/refresh_data.py --work work   # data/ を jlawcite の最新スナップショットに（4 ファイルを同じ検索DBから。pip install jlawcite が必要）
+python scripts/refresh_data.py --work work   # data/ を jlawcite の最新スナップショットに（5 ファイルを同じ検索DBから。pip install jlawcite と npm run build が必要）
 python scripts/render_docs.py                # README・DATA_LICENSE の数値と日付を data/・eval/results/ から埋める
 python scripts/build_mcpb.py                 # Claude デスクトップの拡張（work/jp-law-mcp-<版>.mcpb）
 ```

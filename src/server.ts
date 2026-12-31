@@ -7,6 +7,7 @@ import { LawNames, defaultNames } from "./sources/names.js";
 import { LawStructure, defaultStructure } from "./sources/structure.js";
 import { Transitions, defaultTransitions } from "./sources/transition.js";
 import { NoticeIndex, defaultNotices } from "./sources/tsutatsu.js";
+import { Yomikae, defaultYomikae } from "./sources/yomikae.js";
 import { registerPrompts } from "./prompts.js";
 import { registerDietTools } from "./tools/diet.js";
 import { registerGraphTools } from "./tools/graph.js";
@@ -23,6 +24,7 @@ export interface ServerDeps {
   structure?: () => LawStructure;
   notices?: () => NoticeIndex | undefined;
   transitions?: () => Transitions | undefined;
+  yomikae?: () => Yomikae | undefined;
   today?: () => string;
 }
 
@@ -45,9 +47,10 @@ export function createServer(deps: ServerDeps = {}): McpServer {
   const server = new McpServer({ name: "jp-law-mcp", version: VERSION }, { instructions: INSTRUCTIONS });
   const egov = deps.egov ?? new EgovClient();
   const names = deps.names ?? defaultNames;
-  registerLawTools(server, egov, deps.today, names, deps.graph ?? defaultGraph, deps.transitions ?? defaultTransitions);
-  registerSearchTools(server, egov);
-  registerVerifyTools(server, egov, names, deps.structure ?? defaultStructure, deps.notices ?? defaultNotices);
+  const yomikae = deps.yomikae ?? defaultYomikae;
+  registerLawTools(server, egov, deps.today, names, deps.graph ?? defaultGraph, deps.transitions ?? defaultTransitions, yomikae);
+  registerSearchTools(server, egov, names, yomikae);
+  registerVerifyTools(server, egov, names, deps.structure ?? defaultStructure, deps.notices ?? defaultNotices, yomikae);
   registerGraphTools(server, deps.graph ?? defaultGraph, egov, names);
   registerDietTools(server, deps.kokkai ?? new KokkaiClient());
   registerPrompts(server);

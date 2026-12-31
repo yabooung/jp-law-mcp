@@ -1,7 +1,7 @@
 name: data refresh
 
 # jlawcite（JLaw-CiteGraph）は毎月 e-Gov から作り直され、Hugging Face に日付のタグ付きで出る。毎日それを確かめ、
-# 新しければ data/ の 4 ファイルを同じ検索DBから作り直し、テスト・引用確認の評価（dev・test）・文書の数値を更新して
+# 新しければ data/ の 5 ファイルを同じ検索DBから作り直し、テスト・引用確認の評価（dev・test）・文書の数値を更新して
 # main にコミットする。main への push で Vercel の接続先も更新されるので、最後にそれを確かめる。
 # dev の評価が前回より悪くなったら（scripts/eval_gate.py）コミットせずに失敗する。e-Gov には問い合わせない。
 
@@ -50,11 +50,11 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+      - run: npm ci
+      - run: npm run build   # 読替えの索引（export_yomikae.mjs）が build/ を使う
       - run: pip install jlawcite
       - name: data/ を最新の検索DBから作り直す
         run: python scripts/refresh_data.py --work work
-      - run: npm ci
-      - run: npm run build
       - run: npm test
       - name: 引用確認の評価（dev）と前回との比較
         run: |
@@ -78,7 +78,7 @@ jobs:
           if git diff --cached --quiet; then echo "変更なし"; exit 0; fi
           s=$(python -c "import json; m=json.load(open('data/SOURCE.json')); print(f\"e-Gov {m['snapshot']} (jlawcite {m['jlawcite']}, as of {m['as_of']})\")")
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "Data: $s — graph, law names, structure and transitional provisions from one jlawcite search DB; eval re-run"
+            commit -m "Data: $s — graph, law names, structure, transitional provisions and yomikae readings from one jlawcite search DB; eval re-run"
           git push origin HEAD:main
       - name: 接続先が新しいデータで動いているか
         run: node scripts/smoke_remote.mjs --wait 900 --no-egov

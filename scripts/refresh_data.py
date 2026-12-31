@@ -1,12 +1,13 @@
-"""data/ の 4 ファイルを jlawcite の最新スナップショットに合わせて作り直す（毎日の GitHub Actions と手元で同じもの）。
+"""data/ の 5 ファイルを jlawcite の最新スナップショットに合わせて作り直す（毎日の GitHub Actions と手元で同じもの）。
 
-jlawcite は毎月 e-Gov から作り直して Hugging Face に日付のタグを付けて出す。そのたびに graph・law_names・structure・transition を
+jlawcite は毎月 e-Gov から作り直して Hugging Face に日付のタグを付けて出す。そのたびに graph・law_names・structure・transition・yomikae を
 同じ検索DB 1 つから作り、どの DB から作ったか（index/MANIFEST.json）を data/SOURCE.json に書く。
 
     python scripts/refresh_data.py --check                  # 最新の MANIFEST が data/SOURCE.json と違えば changed=true
     python scripts/refresh_data.py --work work              # 最新を取ってきて data/ を作り直す（jlawcite が必要）
     python scripts/refresh_data.py --work work --db <jp_search.sqlite>   # 手元の DB から（隣の .json が MANIFEST）
 
+yomikae（読替えの索引）は Node で作るので、先に npm ci と npm run build を済ませておく。
 取ってくるのは Hugging Face の MANIFEST・検索DB（xz 約 110MB）・正解ファイルだけで、e-Gov には問い合わせない。
 """
 from __future__ import annotations
@@ -78,6 +79,10 @@ def main() -> int:
     run(sys.executable, "scripts/export_names.py", *common)
     run(sys.executable, "scripts/export_structure.py", *common)
     run(sys.executable, "scripts/export_transition.py", *common)
+    # 読替えの索引は本則の本文から作る。法令名の辞書（上で作り直したもの）も使う
+    texts = a.work / "main_texts.json.gz"
+    run(sys.executable, "scripts/export_texts.py", "--db", str(db), "--out", str(texts))
+    run("node", "scripts/export_yomikae.mjs", str(texts), "data/yomikae.json.gz")
     SOURCE.write_text(json.dumps({"hf_dataset": HF, **{k: m[k] for k in KEYS}}, ensure_ascii=False, indent=1) + "\n",
                       encoding="utf-8", newline="\n")
     print(f"data/ ← jlawcite {m['jlawcite']} · e-Gov {tag} (as_of {m['as_of']}), gold → {gold}")

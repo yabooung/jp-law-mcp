@@ -4,9 +4,11 @@ import { z } from "zod";
 import { articleLabel, diffLines, parseArticleNumber, renderArticle } from "../lib/article.js";
 import { subordinateCiting } from "../lib/subordinate.js";
 import { transitionBetween, transitionNotes } from "../lib/transition.js";
+import { yomikaeNotes } from "../lib/yomikae.js";
 import type { CitationGraph } from "../sources/graph.js";
 import type { LawNames } from "../sources/names.js";
 import type { Transitions } from "../sources/transition.js";
+import type { Yomikae } from "../sources/yomikae.js";
 import {
   ASOF_MIN, EGOV_SOURCE, EgovClient, EgovError, LAW_ID_RE, egovLawUrl,
   type LawDataResponse, type RevisionInfo,
@@ -97,7 +99,7 @@ async function fetchArticle(client: EgovClient, law: string, article: string, as
 
 export function registerLawTools(
   server: McpServer, client: EgovClient, today: () => string = () => new Date().toISOString().slice(0, 10), names?: () => LawNames,
-  graph?: () => CitationGraph, transitions?: () => Transitions | undefined,
+  graph?: () => CitationGraph, transitions?: () => Transitions | undefined, yomikae?: () => Yomikae | undefined,
 ): void {
   const dict = () => names?.();
   server.registerTool(
@@ -148,7 +150,8 @@ export function registerLawTools(
       description:
         "法令の条文（本則の条）を返します。asof を指定すると、その日に施行されていた版の条文を返します（2017-04-01 以降）。" +
         "処分・申請の当時の条文の確認に使いますが、施行されていた条文と、その件に適用される条文は、改正附則の経過措置（「なお従前の例による」など）で違うことがあります。" +
-        "asof を指定すると、この条に触れる経過措置の抜粋を添えます。どちらの版が適用されるかは判定しないので、附則を確かめてから答えてください。現行の条文には施行予定の改正があれば知らせます。",
+        "asof を指定すると、この条に触れる経過措置の抜粋を添えます。どちらの版が適用されるかは判定しないので、附則を確かめてから答えてください。現行の条文には施行予定の改正があれば知らせます。" +
+        "この条の期間・割合・人数・金額などを特定の対象について読み替える規定（準用・適用の特例）が見つかれば、対象と読替え後の数値を添えます。",
       inputSchema: {
         law: z.string().min(1).max(120).describe("法令名・略称・法令ID。例: 行政手続法、405AC0000000088"),
         article: z.string().min(1).max(30).describe("条番号。例: 8、第八条、36条の2"),
@@ -171,6 +174,12 @@ export function registerLawTools(
           ...lines,
           "",
         ];
+        const readings = yomikae?.();
+        if (readings) {
+          const d = dict();
+          const notes = yomikaeNotes(readings, lawId, num, lines, (id) => (id === lawId ? r.law_title : d?.titleOf(id)), asof);
+          if (notes.length) out.push(...notes, "");
+        }
         if (revs) {
           const shown = r.amendment_enforcement_date ?? "";
           const later = revs.revisions

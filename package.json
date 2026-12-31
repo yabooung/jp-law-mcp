@@ -1,6 +1,6 @@
 {
   "name": "jp-law-mcp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "mcpName": "io.github.yabooung/jp-law-mcp",
   "description": "日本の行政実務向け 法令・国会会議録 MCP サーバー",
   "type": "module",
@@ -16,6 +16,7 @@
     "data/structure.json.gz",
     "data/transition.json.gz",
     "data/tsutatsu.json.gz",
+    "data/yomikae.json.gz",
     "data/SOURCE.json",
     "DATA_LICENSE.md"
   ],

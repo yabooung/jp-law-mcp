@@ -2,7 +2,10 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { articleLabel, parseArticleNumber, renderArticle } from "../lib/article.js";
+import { paragraphs, yomikaeBrief } from "../lib/yomikae.js";
 import { EGOV_SOURCE, EgovClient, EgovError, egovLawUrl } from "../sources/egov.js";
+import type { LawNames } from "../sources/names.js";
+import type { Yomikae } from "../sources/yomikae.js";
 
 const LAW_TYPES = ["Constitution", "Act", "CabinetOrder", "ImperialOrder", "MinisterialOrdinance", "Rule", "Misc"] as const;
 const TYPE_JA: Record<string, string> = {
@@ -20,9 +23,10 @@ const highlight = (s: string) => {
 };
 const squash = (s: string) => s.replace(/\s+/g, "");
 
-/** 簡易版 JSON の本則から条を集める（章・節の入れ子をたどる）。附則は見ない。 */
-export function collectArticles(fullText: unknown): Array<{ num: string; text: string }> {
-  const out: Array<{ num: string; text: string }> = [];
+/** 簡易版 JSON の本則から条を集める（章・節の入れ子をたどる）。附則は見ない。paras は項ごとの本文 */
+export interface CollectedArticle { num: string; text: string; paras: string[] }
+export function collectArticles(fullText: unknown): CollectedArticle[] {
+  const out: CollectedArticle[] = [];
   const visit = (node: unknown, inMain: boolean): void => {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) { node.forEach((n) => visit(n, inMain)); return; }
@@ -33,7 +37,9 @@ export function collectArticles(fullText: unknown): Array<{ num: string; text: s
         for (const a of Array.isArray(v) ? v : [v]) {
           const title = (a as { ArticleTitle?: string }).ArticleTitle ?? "";
           const num = parseArticleNumber(title);
-          if (num) out.push({ num, text: squash(renderArticle({ Article: a }).join("")) });
+          if (!num) continue;
+          const lines = renderArticle({ Article: a });
+          out.push({ num, text: squash(lines.join("")), paras: paragraphs(lines) });
         }
       } else visit(v, main);
     }
@@ -59,7 +65,9 @@ export function locateSentence<T extends { text: string }>(arts: T[], sentence: 
   return found;
 }
 
-export function registerSearchTools(server: McpServer, client: EgovClient): void {
+export function registerSearchTools(
+  server: McpServer, client: EgovClient, names?: () => LawNames, yomikae?: () => Yomikae | undefined,
+): void {
   server.registerTool(
     "search_law_text",
     {
@@ -81,7 +89,8 @@ export function registerSearchTools(server: McpServer, client: EgovClient): void
         if (res.items.length === 0) {
           return { content: [{ type: "text" as const, text: `「${keyword}」を含む条文は見つかりませんでした（NOT_FOUND）。言い回しを短くするか、空白で区切った語を減らしてください。\n出典: ${EGOV_SOURCE}` }] };
         }
-        const located = new Map<string, Array<{ num: string; text: string }>>();
+        const located = new Map<string, CollectedArticle[]>();
+        const readings = yomikae?.();
         if (locate) {
           await Promise.all(res.items.slice(0, LOCATE_MAX_LAWS).map(async (it) => {
             try {
@@ -96,12 +105,20 @@ export function registerSearchTools(server: McpServer, client: EgovClient): void
           lines.push("", `■ ${r.law_title}（${TYPE_JA[r.law_type] ?? r.law_type}・${it.law_info.law_num}・法令ID ${it.law_info.law_id}）`);
           const arts = located.get(it.law_info.law_id);
           for (const s of it.sentences.slice(0, 3)) {
+            let note: string | undefined;
             let where = s.position === "mainprovision" ? "本則" : "附則";
             if (arts && s.position === "mainprovision") {
               const found = locateSentence(arts, plain(s.text));
               if (found.length) where = found.slice(0, 3).map((a) => articleLabel(a.num)).join("・") + (found.length > 1 ? `${found.length > 3 ? " ほか" : ""}のいずれか（同じ文）` : "");
+              // この文の数値を特定の対象について読み替える規定があれば添える（検索の結果だけを見て答えることがあるため）
+              if (readings && found.length === 1) {
+                const [a] = found;
+                const ps = locateSentence(a.paras.map((text, i) => ({ text, n: i + 1 })), plain(s.text));
+                note = yomikaeBrief(readings, it.law_info.law_id, a.num, plain(s.text), (id) => (id === it.law_info.law_id ? r.law_title : names?.().titleOf(id)), ps.length === 1 ? ps[0].n : undefined, asof);
+              }
             }
             lines.push(`- [${where}] ${highlight(s.text)}`);
+            if (note) lines.push(`  ${note}`);
           }
           if (it.sentences.length > 3) lines.push(`  …この法令でほか ${it.sentences.length - 3} 文`);
           lines.push(`  原文: ${egovLawUrl(it.law_info.law_id, r.law_revision_id)}`);

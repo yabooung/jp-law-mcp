@@ -1,7 +1,7 @@
 """README・DATA_LICENSE の数値と日付を data/ と eval/results/ から埋める（文書がいつもデータと合うように）。
 
-文書の中の値は `<!--v:キー-->値<!--/v-->` で囲む（コメントは表示されない）。data/ の 4 ファイルと SOURCE.json が
-同じ e-Gov スナップショット・同じ jlawcite の版でなければ止める（4 ファイルは同じ検索DB 1 つから作る決まり）。
+文書の中の値は `<!--v:キー-->値<!--/v-->` で囲む（コメントは表示されない）。data/ の 5 ファイルと SOURCE.json が
+同じ e-Gov スナップショット・同じ jlawcite の版でなければ止める（5 ファイルは同じ検索DB 1 つから作る決まり）。
 
     python scripts/render_docs.py          # 書き換える
     python scripts/render_docs.py --check  # 古い文書があれば終了コード 1
@@ -42,6 +42,8 @@ def values(root: Path = ROOT) -> dict[str, str]:
     if (root / "data/transition.json.gz").exists():
         tr = load("transition.json.gz")
         seen.add(("transition", tr["snapshot"], tr["jlawcite"]))
+    ym = load("yomikae.json.gz")
+    seen.add(("yomikae", ym["snapshot"], ym["jlawcite"]))
     if len({(s, j) for _, s, j in seen}) != 1:
         raise SystemExit(f"data/ のスナップショット・版がそろっていない: {sorted(seen)}")
 
@@ -54,6 +56,7 @@ def values(root: Path = ROOT) -> dict[str, str]:
         "structure.laws": _n(len(st["laws"])),
         "structure.articles": _n(sum(len(x[3].split(";")) for x in st["laws"].values() if x[3])),
         "structure.mb": mb("structure.json.gz"),
+        "yomikae.articles": _n(sum(len(x) for x in ym["laws"].values())),
     }
     # 種類がその月に 0 件でも文書のキーは残す（施行予定の改題がない月がある）
     v |= {f"names.{k}": "0" for k in ("canonical", "abbrev", "alias", "old_name", "promulgation", "new_name")}

@@ -4,11 +4,13 @@ import { z } from "zod";
 import { articleLabel } from "../lib/article.js";
 import { citationText, extractCitations, type Citation } from "../lib/citations.js";
 import { missingQuantities, sentenceAt } from "../lib/quantities.js";
+import { yomikaeBrief } from "../lib/yomikae.js";
 import { otherCitations, type OtherCitation } from "../lib/others.js";
 import { normalizeNoticeNumber, type NoticeIndex } from "../sources/tsutatsu.js";
 import { ASOF_MIN, EGOV_SOURCE, EgovClient, EgovError, LAW_ID_RE, egovLawUrl, type LawDataResponse } from "../sources/egov.js";
 import type { LawNames } from "../sources/names.js";
 import type { LawStructure } from "../sources/structure.js";
+import type { Yomikae } from "../sources/yomikae.js";
 
 const MAX_CITATIONS = 30;
 // 1 回の確認で e-Gov に送る上限（CONTRIBUTING.md「外部 API の使い方」）。実在はスナップショットで判定し、
@@ -88,6 +90,9 @@ function excerptOf(c: Citation, paras: Array<Record<string, unknown>>, max = EXC
   return body.length > max ? `${body.slice(0, max)}…` : body;
 }
 
+/** 項の本文と号 */
+const bodyOf = (p?: Record<string, unknown>) => sentencesOf(p?.ParagraphSentence) + asList(p?.Item).map((it) => sentencesOf(it.ItemSentence)).join("");
+
 function repealText(status: string | null | undefined): string {
   return status && status !== "None" ? `［この法令は${status === "Repeal" ? "廃止" : "失効"}されています］` : "";
 }
@@ -150,8 +155,8 @@ interface Job {
  */
 export async function verifyText(
   text: string,
-  { client, names: dict, structure, asof, defaultLaw: default_law, maxApiCalls = MAX_API_CALLS, excerpt = EXCERPT }:
-    { client: EgovClient; names: LawNames; structure: LawStructure; asof?: string; defaultLaw?: string; maxApiCalls?: number; excerpt?: number },
+  { client, names: dict, structure, asof, defaultLaw: default_law, maxApiCalls = MAX_API_CALLS, excerpt = EXCERPT, yomikae }:
+    { client: EgovClient; names: LawNames; structure: LawStructure; asof?: string; defaultLaw?: string; maxApiCalls?: number; excerpt?: number; yomikae?: Yomikae },
 ): Promise<VerifyResult> {
   let defaultId: string | undefined;
   if (default_law) {
@@ -228,8 +233,7 @@ export async function verifyText(
       const t = data.revision_info.law_title || title;
       const { shape, paras } = apiShape(data);
       if (excerpt > EXCERPT) {
-        bodies.set(i, { title: `${data.revision_info.law_title || title} ${articleLabel(c.article)}`, text: paras.map((p) =>
-          sentencesOf(p.ParagraphSentence) + asList(p.Item).map((it) => sentencesOf(it.ItemSentence)).join("")).join("") });
+        bodies.set(i, { title: `${data.revision_info.law_title || title} ${articleLabel(c.article)}`, text: paras.map(bodyOf).join("") });
       }
       const bad = judge(c, t, shape);
       const repeal = repealText(data.revision_info.repeal_status);
@@ -237,6 +241,10 @@ export async function verifyText(
         mark: repeal ? "⚠" : "✅", code: repeal ? "repealed" : "ok",
         text: `${c.raw} → ${t} ${locate(c)}${shape.caption}${repeal}「${excerptOf(c, paras, excerpt)}」`,
       };
+      // 引用した項・号の数値を特定の対象について読み替える規定があれば添える
+      const cited = c.item ? excerptOf(c, paras, Infinity) : (c.paragraph ? [paras[c.paragraph - 1]] : paras).map(bodyOf).join("");
+      const brief = !bad && yomikae ? yomikaeBrief(yomikae, c.lawId!, c.article, cited, (id) => (id === c.lawId ? t : dict.titleOf(id)), c.paragraph, asof) : undefined;
+      if (brief) v.text += `\n   ${brief}`;
       verdicts[i] = withNotes(c, v, t, data.law_info.law_num, egovLawUrl(c.lawId!, data.revision_info.law_revision_id), dict);
     } catch (e) {
       if (e instanceof EgovError && (e.code === "404004" || e.code === "400021")) {
@@ -308,6 +316,7 @@ export function checkNotices(others: OtherCitation[], idx: NoticeIndex | undefin
 
 export function registerVerifyTools(
   server: McpServer, client: EgovClient, names: () => LawNames, structure: () => LawStructure, notices?: () => NoticeIndex | undefined,
+  yomikae?: () => Yomikae | undefined,
 ): void {
   server.registerTool(
     "verify_citations",
@@ -330,7 +339,7 @@ export function registerVerifyTools(
         return { isError: true, content: [{ type: "text" as const, text: `時点指定は ${ASOF_MIN} 以降のみです。` }] };
       }
       const st = structure();
-      const res = await verifyText(text, { client, names: names(), structure: st, asof, defaultLaw: default_law, excerpt: detail ? EXCERPT_DETAIL : EXCERPT });
+      const res = await verifyText(text, { client, names: names(), structure: st, asof, defaultLaw: default_law, excerpt: detail ? EXCERPT_DETAIL : EXCERPT, yomikae: yomikae?.() });
       // 通達・判例・条例・告示は確かめない。黙って飛ばさず、確かめていないことを示す
       const named = new Set(res.checked.map((x) => x.citation.lawName).filter(Boolean));
       const found = otherCitations(text.normalize("NFKC")).filter((o) => !named.has(o.raw));
