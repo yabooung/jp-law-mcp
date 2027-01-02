@@ -1,6 +1,6 @@
 {
  "split": "dev",
- "date": "2026-12-31",
+ "date": "2027-01-02",
  "cases": 591,
  "A": {
   "gold_articles": 1263,
@@ -12,12 +12,12 @@
   "missed_by_reason": {},
   "correct_citations_unique": 844,
   "false_alarm": {
-   "k": 1,
+   "k": 3,
    "n": 844,
-   "rate": 0.0012
+   "rate": 0.0036
   },
   "false_alarm_by_code": {
-   "no_item": 1
+   "no_item": 3
   },
   "extra_not_in_gold": 32,
   "extra_by_code": {
@@ -28,18 +28,26 @@
  },
  "B": {
   "base_citations": 300,
-  "tests": 1464,
+  "tests": 1459,
   "flagged": {
-   "k": 1464,
-   "n": 1464,
+   "k": 1459,
+   "n": 1459,
    "rate": 1
   },
   "right_reason": {
-   "k": 1464,
-   "n": 1464,
+   "k": 1459,
+   "n": 1459,
    "rate": 1
   },
   "by_kind": {
+   "no_article_branch": {
+    "tests": 259,
+    "flagged": 259,
+    "right": 259,
+    "got": {
+     "no_article": 259
+    }
+   },
    "no_article_beyond": {
     "tests": 300,
     "flagged": 300,
@@ -71,14 +79,6 @@
     "got": {
      "promulgation_mismatch": 300
     }
-   },
-   "no_article_branch": {
-    "tests": 264,
-    "flagged": 264,
-    "right": 264,
-    "got": {
-     "no_article": 264
-    }
    }
   }
  },
@@ -98,5 +98,5 @@
    "suppl_provision": 4
   }
  },
- "source": "e-Gov snapshot 2026-12-29 (data/structure.json.gz, no API calls)"
+ "source": "e-Gov snapshot 2027-01-01 (data/structure.json.gz, no API calls)"
 }
